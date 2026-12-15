@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Cloudchat NEC middleman - one-line install / update on a school's Ubuntu machine:
-#   curl -fsSL https://raw.githubusercontent.com/GH_REPO/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/cloud-chat/nec-middleman/main/install.sh | sudo bash
 # Downloads the latest version from GitHub and runs its installer. The first time it asks for the
 # school's settings; after that it only updates the program (settings, state and logs are kept).
 set -euo pipefail
-REPO="GH_REPO"
+REPO="cloud-chat/nec-middleman"
 BRANCH="${BRANCH:-main}"
 if [[ $EUID -ne 0 ]]; then echo "Run with sudo:  curl -fsSL https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh | sudo bash"; exit 1; fi
 command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null; }

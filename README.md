@@ -2,7 +2,7 @@
 
 ## Install on a school's Ubuntu machine (one line)
 
-    curl -fsSL https://raw.githubusercontent.com/GH_REPO/main/install.sh | sudo bash
+    curl -fsSL https://raw.githubusercontent.com/cloud-chat/nec-middleman/main/install.sh | sudo bash
 
 The first run asks for the school's settings and shows the DHCP option 66 value and the admin page link.
 Run the same line again to update (the school's settings are kept). `sudo RECONFIGURE=1 bash /opt/nec-middleman/install-middleman.sh` asks the questions again.
