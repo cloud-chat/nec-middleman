@@ -87,6 +87,13 @@ async function run() {
   const up = await endpoint(UP_IP);
   const mm = new Middleman({ listenIp: MM_IP, listenPort: 0, advertiseIp: MM_IP,
     upstreamHost: UP_IP, upstreamPort: up.port, stateFile: path.join(tmp, 'state.json') }, log);
+  // fake lockdown relay (records what the middleman asks of it)
+  const relayCalls = [];
+  const relaySrv = http.createServer((req, res) => { relayCalls.push(req.url); res.end('OK'); });
+  await new Promise(r => relaySrv.listen(0, '127.0.0.1', r));
+  const { LockdownRule } = require('../lib/rules/lockdown');
+  const lockdown = new LockdownRule(mm, { relay: `http://127.0.0.1:${relaySrv.address().port}`, pushPort: 0, pushPass: 'pushpw', blinkMs: 300, duressShowMs: 400 });
+  mm.addRule(lockdown);
   mm.addRule(new ParkRule(mm, { slots: ['6000-6002'], keyAsDialog: true }, { '1000': 'secret' }));
   // fake DT900 web page: login returns a frameset with session=5705, reboot is a GET
   // behaves like the real DT900: default password -> Change Password page (session in a hidden input),
@@ -139,6 +146,7 @@ async function run() {
   mm.addRule(reboot);
   // listenPort 0 = any free port for the test; read back the real one
   await mm.start(); mm.cfg.listenPort = mm.sock.address().port;
+  lockdown.start(tmp); await new Promise(r => setTimeout(r, 300)); lockdown.cfg.pushPort = lockdown.server.address().port;
   const MM_PORT = mm.cfg.listenPort;
   let phone = await endpoint(PHONE_IP);
   const results = [];
@@ -256,6 +264,50 @@ async function run() {
     assert.strictEqual(m2.isUs(MM_IP, undefined), false, 'no port = 5060 = the proxy');
     assert.strictEqual(m2.dr, null, 'no domain rewrite in proxy mode');
     assert.strictEqual(mm.isUs(MM_IP, undefined), true, 'normal (remote) mode unchanged');
+  });
+
+  await test('LOCKDOWN: Lockdown/Duress keys answered by the middleman; relay push flashes the key; Duress press goes to the relay', async () => {
+    mm.notePhone(PHONE_IP, { mac: '1C7C98000001', name: 'Room 12', ext: '1000' });
+    await new Promise(r => setTimeout(r, 200));
+    assert.ok(relayCalls.some(u => u.startsWith('/register?') && u.includes('mac=1C7C98000001') && u.includes('key=5') && u.includes('name=Room+12')), 'registered with relay: ' + relayCalls.join(' '));
+    const reg = new URLSearchParams(relayCalls.find(u => u.startsWith('/register?')).split('?')[1]);
+    assert.strictEqual(reg.get('ip'), `${MM_IP}:${lockdown.cfg.pushPort}/nec/1C7C98000001`);
+    // the phone subscribes to its Lockdown key: answered here, never sent to the Yeastar
+    await phone.send(phoneReq('SUBSCRIBE', `sip:*8801@${DOMAIN}:5060`, phone.port, 'ldsub@nec', 1, 'Accept: application/xpidf+xml\r\nEvent: presence\r\nExpires: 3600\r\n'), MM_IP, MM_PORT);
+    const ok = await phone.wait(m => m.isResponse && sip.get(m, 'call-id') === 'ldsub@nec');
+    assert.strictEqual(ok.status, 200); assert.ok(/tag=/.test(sip.get(ok, 'to')));
+    const n0 = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'ldsub@nec');
+    assert.ok(n0.body.includes('status="open"'), 'starts off');
+    await phone.send(respond(n0, 200, 'OK'), n0.rinfo.address, n0.rinfo.port);
+    await up.none(m => sip.get(m, 'call-id') === 'ldsub@nec', 200);
+    // relay pushes "lockdown on" (Yealink XML over HTTPS, Basic auth after a 401) -> key flashes red/off
+    const push = (xml, auth) => new Promise((resolve, reject) => {
+      const req = require('https').request({ host: '127.0.0.1', port: lockdown.cfg.pushPort, method: 'POST', path: '/nec/1C7C98000001/servlet?push=xml', rejectUnauthorized: false,
+        headers: auth ? { Authorization: 'Basic ' + Buffer.from(auth).toString('base64') } : {} }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+      req.on('error', reject); req.end(xml); });
+    assert.strictEqual(await push('<x/>'), 401, 'asks for a password');
+    assert.strictEqual(await push('<x/>', 'admin:wrong'), 401);
+    assert.strictEqual(await push('<YealinkIPPhoneExecute Beep="no"><ExecuteItem URI="Led:LINE5_GREEN=off"/><ExecuteItem URI="Led:LINE5_RED=fastflash"/></YealinkIPPhoneExecute>', 'admin:pushpw'), 200);
+    const seen = [];
+    for (let i = 0; i < 4; i++) { const n = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'ldsub@nec', 1000); seen.push(/inuse/.test(n.body) ? 'red' : 'off'); await phone.send(respond(n, 200, 'OK'), n.rinfo.address, n.rinfo.port); }
+    assert.deepStrictEqual(seen, ['red', 'off', 'red', 'off'], 'flashing');
+    await push('<YealinkIPPhoneExecute Beep="no"><ExecuteItem URI="Led:LINE5_RED=off"/></YealinkIPPhoneExecute>', 'admin:pushpw');
+    const nOff = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'ldsub@nec' && /status="open"/.test(m.body), 1500);
+    await phone.send(respond(nOff, 200, 'OK'), nOff.rinfo.address, nOff.rinfo.port);
+    await new Promise(r => setTimeout(r, 500));
+    // Duress key pressed: declined at once (no call), relay told
+    await phone.send(phoneReq('INVITE', `sip:*8802@${DOMAIN}:5060`, phone.port, 'duress1@nec', 1), MM_IP, MM_PORT);
+    const dec = await phone.wait(m => m.isResponse && sip.get(m, 'call-id') === 'duress1@nec');
+    assert.strictEqual(dec.status, 603);
+    await phone.send(phoneReq('ACK', `sip:*8802@${DOMAIN}:5060`, phone.port, 'duress1@nec', 1), MM_IP, MM_PORT);
+    await up.none(m => sip.get(m, 'call-id') === 'duress1@nec', 300);
+    assert.ok(relayCalls.includes('/duress?mac=1C7C98000001'), 'relay told: ' + relayCalls.join(' '));
+    // unsubscribe
+    await phone.send(phoneReq('SUBSCRIBE', `sip:*8801@${DOMAIN}:5060`, phone.port, 'ldsub@nec', 2, 'Event: presence\r\nExpires: 0\r\n').replace(/^(To: <[^>]+>)/m, `$1;tag=${/tag=([^;>\s]+)/.exec(sip.get(ok, 'to'))[1]}`), MM_IP, MM_PORT);
+    const bye = await phone.wait(m => m.isResponse && sip.get(m, 'call-id') === 'ldsub@nec' && sip.get(m, 'cseq') === '2 SUBSCRIBE');
+    assert.strictEqual(bye.status, 200);
+    const nt = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'ldsub@nec' && /terminated/.test(sip.get(m, 'subscription-state')), 1500);
+    await phone.send(respond(nt, 200, 'OK'), nt.rinfo.address, nt.rinfo.port);
   });
 
   // ---------- PARK (flow taken from the DT900 capture) ----------
@@ -533,6 +585,10 @@ async function run() {
     assert.ok(xml.includes('line.1.primary.address="yourpbx.ras.yeastar.com"'), 'SIP server = the domain the upstream accepts');
     assert.ok(xml.includes(`line.1.outboundproxy.address="${MM_IP}"`) && xml.includes(`line.1.outboundproxy.port="${MM_PORT}"`), 'outbound proxy = middleman');
     assert.ok(xml.includes('dst.start.month="10"') && xml.includes('dst.end.month="4"') && xml.includes('dst.end.change.time="180"'), 'AU daylight saving');
+    assert.ok(xml.includes('network.gmt.offset="10"'), 'Sydney/Melbourne time zone (the Yeastar only offers GMT/CET for NEC)');
+    const { editNecConfig } = require('../lib/provision');
+    const wa = editNecConfig('<x network.gmt.offset="" dst.start.month="3" dst.time.adjustment="60"/>', { proxyHost: 'h', proxyPort: 1, dst: 'none', gmtOffset: '8' }).xml;
+    assert.ok(wa.includes('network.gmt.offset="8"') && wa.includes('dst.time.adjustment="0"'), 'WA: GMT+8, no daylight saving: ' + wa);
     assert.ok(xml.includes('\r\n'), 'Windows line endings kept');
     await new Promise(res => setTimeout(res, 100));
     const saved = fs.readFileSync(path.join(logs, `provision-${PHONE_IP}.xml`), 'latin1');
@@ -547,7 +603,7 @@ async function run() {
     prov.close(); ys.close();
   });
 
-  await mm.stop();
+  lockdown.stop(); relaySrv.close(); await mm.stop();
   webSrv.close();
 
   // ---------- domain rewrite mode ----------

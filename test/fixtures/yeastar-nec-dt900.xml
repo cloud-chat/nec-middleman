@@ -64,7 +64,7 @@
   <DT_PHONE_NETWORK_DATA 
   network.sntp.address="pool.ntp.org" 
   network.sntp.address2=""  
-  network.gmt.offset="600"  />
+  network.gmt.offset=""  />
 
   <DT_PHONE_DST_DATA 
   dst.start.month="3" 

@@ -39,9 +39,11 @@ echo "Node.js: $("$NODE" -v)"
 
 # 2. Copy the program to /opt/nec-middleman (config.json, state.json and logs are kept)
 mkdir -p "$FOLDER"
-for item in middleman.js lib test README.md config.example.json install-middleman.sh; do
-  [[ -e "$HERE/$item" ]] && cp -r "$HERE/$item" "$FOLDER/"
-done
+if [[ "$(realpath "$HERE")" != "$(realpath "$FOLDER")" ]]; then   # (re-running it from /opt/nec-middleman itself: nothing to copy)
+  for item in middleman.js lib test README.md config.example.json install-middleman.sh install.sh; do
+    if [[ -e "$HERE/$item" ]]; then rm -rf "${FOLDER:?}/$item"; cp -r "$HERE/$item" "$FOLDER/"; fi
+  done
+fi
 ask() {   # ask "question" default -> answer (reads the keyboard even when this script came through curl | bash)
   local a=""
   if ( : < /dev/tty ) 2>/dev/null; then read -r -p "$1 [${2}]: " a < /dev/tty || true; fi
@@ -72,15 +74,22 @@ if [[ ! -f "$FOLDER/config.json" || "${RECONFIGURE:-0}" == "1" ]]; then
     UPPORT="${MM_PROXY_PORT:-$(ask "Onsite proxy SIP port" "5060")}"
     RAS=""; REWRITE=false
   fi
+  STATE=""
+  while ! [[ "$STATE" =~ ^(VIC|NSW|ACT|TAS|QLD|SA|NT|WA)$ ]]; do
+    STATE="$(echo "${MM_STATE:-$(ask "State the school is in (VIC NSW ACT TAS QLD SA NT WA) - sets the phones' clock" "VIC")}" | tr a-z A-Z)"; MM_STATE=""
+  done
   PW=""
   while ! [[ "$PW" =~ ^[0-9]{7,32}$ ]]; do
     PW="${MM_PHONE_PW:-$(ask "NEC phone admin password to use (digits only, 7-32)" "")}"
     MM_PHONE_PW=""
     [[ "$PW" =~ ^[0-9]{7,32}$ ]] || echo "  digits only, 7 to 32 of them"
   done
-  PARK="${MM_PARK:-$(ask "Park slot(s), e.g. 6000 or 6000-6009" "6000")}"
+  KEYS="${MM_KEYS:-$(ask "Put the standard NEC classroom keys on every phone? Park 6000-6003 on buttons 1-4, Lockdown 5, Duress 6 (y/n)" "y")}"
+  if [[ "$KEYS" =~ ^[Yy] ]]; then PARK="6000-6003"; KEYS=y; else KEYS=n; PARK="${MM_PARK:-$(ask "Park slot(s), e.g. 6000 or 6000-6009" "6000")}"; fi
+  RELAY="${MM_RELAY:-$(ask "School lockdown relay address (none = no Lockdown/Duress keys)" "http://127.0.0.1:8099")}"
+  PUSHPASS="$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   TOKEN="${MM_TOKEN:-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
-  MYIP="$MYIP" UPHOST="$UPHOST" UPPORT="$UPPORT" REWRITE="$REWRITE" PROV="$PROV" LINKPATH="$LINKPATH" PW="$PW" PARK="$PARK" TOKEN="$TOKEN" OUT="$FOLDER/config.json" "$NODE" -e '
+  MYIP="$MYIP" UPHOST="$UPHOST" UPPORT="$UPPORT" REWRITE="$REWRITE" PROV="$PROV" LINKPATH="$LINKPATH" PW="$PW" STATE="$STATE" PARK="$PARK" KEYS="$KEYS" RELAY="$RELAY" PUSHPASS="$PUSHPASS" TOKEN="$TOKEN" OUT="$FOLDER/config.json" "$NODE" -e '
     const e = process.env;
     const c = {
       listenIp: "0.0.0.0", listenPort: 5080, advertiseIp: e.MYIP,
@@ -90,9 +99,15 @@ if [[ ! -f "$FOLDER/config.json" || "${RECONFIGURE:-0}" == "1" ]]; then
       credentials: {},
       reboot: { enabled: true, username: "ADMIN", password: [e.PW, "6633222"] },
       admin: { port: 8090, token: e.TOKEN },
-      provision: Object.assign({ upstreamBase: e.PROV.replace(/\/+$/, ""), port: 8091, dst: "AU", linkPath: e.LINKPATH },
+      provision: Object.assign({ upstreamBase: e.PROV.replace(/\/+$/, ""), port: 8091, state: e.STATE, linkPath: e.LINKPATH },
                                e.REWRITE === "true" ? {} : { sipServer: "", insecureTls: true }),
       stateFile: "state.json", logDir: "logs", logFullMessages: true };
+    if (e.KEYS === "y") c.keys = { enabled: true, auto: true, entries: [
+      { button: 1, name: "Park 1", number: "6000" }, { button: 2, name: "Park 2", number: "6001" },
+      { button: 3, name: "Park 3", number: "6002" }, { button: 4, name: "Park 4", number: "6003" },
+      { button: 5, name: "Lockdown", number: "*8801" }, { button: 6, name: "Duress", number: "*8802" } ] };
+    if (e.RELAY && e.RELAY !== "none") c.lockdown = { enabled: true, relay: e.RELAY, lockdownNumber: "*8801", duressNumber: "*8802",
+      lockdownButton: 5, pushPort: 8443, pushPass: e.PUSHPASS };
     require("fs").writeFileSync(e.OUT, JSON.stringify(c, null, 2) + "\n", { mode: 0o600 });'
   chmod 600 "$FOLDER/config.json"
   echo "Settings saved to $FOLDER/config.json"
@@ -123,9 +138,10 @@ systemctl enable "$SERVICE" >/dev/null 2>&1
 systemctl restart "$SERVICE"
 
 # 4. Firewall (only if ufw is switched on)
-read -r SIP ADMIN PROV < <("$NODE" -e "const c=JSON.parse(require('fs').readFileSync('$FOLDER/config.json','utf8'));console.log(c.listenPort||5080,(c.admin||{}).port||8090,(c.provision||{}).port||8091)")
+read -r SIP ADMIN PROV PUSH < <("$NODE" -e "const c=JSON.parse(require('fs').readFileSync('$FOLDER/config.json','utf8'));console.log(c.listenPort||5080,(c.admin||{}).port||8090,(c.provision||{}).port||8091,(c.lockdown&&c.lockdown.enabled!==false)?(c.lockdown.pushPort||8443):0)")
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
   ufw allow "${SIP}/udp" >/dev/null; ufw allow "${ADMIN}/tcp" >/dev/null; ufw allow "${PROV}/tcp" >/dev/null
+  [[ "$PUSH" != "0" ]] && ufw allow "${PUSH}/tcp" >/dev/null
   echo "Firewall: opened ${SIP}/udp (SIP), ${ADMIN}/tcp (admin page), ${PROV}/tcp (provisioning)"
 fi
 

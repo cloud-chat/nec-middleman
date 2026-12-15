@@ -1,4 +1,4 @@
-# NEC middleman - v0.9 (proxy + park + reboot + provisioning + standard keys + BLF test page)
+# NEC middleman - v0.10.1 (proxy + park + reboot + provisioning + time zone + Lockdown/Duress keys)
 
 ## Install on a school's Ubuntu machine (one line)
 
@@ -237,3 +237,24 @@ name, number, speed dial (= button number) and monitor (1 = visual).
 Admin page -> **Keys** next to a phone: shows what's on the phone and what would change; **Save to phone** writes it.
 Only the configured buttons are touched. A different key already on one of those buttons is replaced (shown first).
 `"auto": true` checks each phone about 30 s after it boots and fixes its keys without the admin page.
+
+
+## Lockdown and Duress keys (v0.10)
+Works with the school lockdown relay (github.com/cloud-chat/school-lockdown) on the same machine.
+- Keys: the installer can put the standard classroom layout on every NEC phone (Park 6000-6003 on buttons 1-4,
+  Lockdown on 5, Duress on 6) through the phone's web page, about 30 s after each boot. Leave those buttons empty in the Yeastar.
+- Lockdown (*8801): lights up (flashing) while Reception has the school in lockdown. Pressing it does nothing.
+- Duress (*8802): pressing it pops up "DURESS - <room>" with a beep on every Reception phone. The key shows red
+  for a few seconds when the relay has it (flashes if the relay could not be reached). Nothing shows in the room.
+- The middleman answers the phones' BLF subscriptions for *8801/*8802 itself, registers every NEC phone with the
+  relay as a classroom phone, and receives the relay's light commands on https port 8443 (self-signed certificate,
+  made with openssl on first start).
+
+    "lockdown": { "enabled": true, "relay": "http://127.0.0.1:8099", "lockdownNumber": "*8801",
+                  "duressNumber": "*8802", "lockdownButton": 5, "pushPort": 8443, "pushPass": "<random>" }
+
+## Time zone (v0.10.1)
+The Yeastar's NEC template only offers GMT and CET, so the middleman sets the phone's clock from the school's state
+(`"provision": { "state": "VIC" }`, asked by the installer): VIC/NSW/ACT/TAS GMT+10 with daylight saving, QLD GMT+10,
+SA GMT+9.5 with daylight saving, NT GMT+9.5, WA GMT+8. Without "state" it uses GMT+10 with Australian daylight saving.
+Leave the Yeastar template's Time Zone on GMT. (Half-hour zones for SA/NT are untested on the DT900.)
