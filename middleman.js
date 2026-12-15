@@ -26,7 +26,7 @@ if (!cfg.park || cfg.park.enabled !== false) mm.addRule(rules.park = new ParkRul
 if (!cfg.blf || cfg.blf.enabled !== false) mm.addRule(rules.blf = new BlfRule(mm));
 if (!cfg.reboot || cfg.reboot.enabled !== false) { mm.addRule(rules.reboot = new RebootRule(mm, cfg.reboot)); rules.reboot.logDir = path.resolve(base, cfg.logDir || 'logs'); }
 const { DndRule } = require('./lib/rules/dnd');
-if (!cfg.dnd || cfg.dnd.enabled !== false) mm.addRule(rules.dnd = new DndRule(mm, cfg.dnd));
+if (cfg.dnd && cfg.dnd.enabled === true) mm.addRule(rules.dnd = new DndRule(mm, cfg.dnd));   // off unless switched on
 const { KeysRule } = require('./lib/rules/keys');
 if (cfg.keys && cfg.keys.enabled !== false) mm.addRule(rules.keys = new KeysRule(mm, cfg.keys, rules.reboot));
 
