@@ -53,10 +53,25 @@ if [[ ! -f "$FOLDER/config.json" || "${RECONFIGURE:-0}" == "1" ]]; then
   echo "=== School settings (press Enter to keep the value in brackets) ==="
   MYIP_DEFAULT="$( (ip route get 1.1.1.1 2>/dev/null || true) | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"; [[ -n "$MYIP_DEFAULT" ]] || MYIP_DEFAULT="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   MYIP="${MM_IP:-$(ask "This machine's IP address (the NEC phones send to it)" "$MYIP_DEFAULT")}"
-  RAS="${MM_RAS:-}"
-  while [[ -z "$RAS" ]]; do RAS="$(ask "Yeastar RAS domain for this school (e.g. school.ras.yeastar.com)" "")"; done
-  PROV_DEFAULT="https://${RAS/.ras./.cloudpbx.}:8088"
-  PROV="${MM_PROV:-$(ask "Yeastar provisioning address" "$PROV_DEFAULT")}"
+  MODE="${MM_MODE:-$(ask "How do the phones reach the Yeastar? 1 = remote (RAS domain), 2 = Yeastar onsite proxy on this machine" "2")}"
+  LINK="${MM_LINK:-}"
+  while [[ ! "$LINK" =~ ^https?://[^/]+/.+ ]]; do
+    LINK="$(ask "Paste the Yeastar provisioning link for the NEC phones (Auto Provisioning, e.g. https://.../ap/AbCd)" "")"
+    [[ "$LINK" =~ ^https?://[^/]+/.+ ]] || echo "  paste the whole link, starting with http:// or https://"
+  done
+  PROV="$(echo "$LINK" | sed -E 's#^(https?://[^/]+).*#\1#')"
+  LINKPATH="$(echo "$LINK" | sed -E 's#^https?://[^/]+##')"
+  if [[ "$MODE" == "1" ]]; then
+    RAS="${MM_RAS:-}"
+    RAS_DEFAULT="$(echo "$PROV" | sed -E 's#^https?://([^/:]+).*#\1#; s#\.cloudpbx\.#.ras.#')"
+    [[ "$RAS_DEFAULT" == *.ras.* ]] || RAS_DEFAULT=""
+    while [[ -z "$RAS" ]]; do RAS="$(ask "Yeastar RAS domain for this school (e.g. school.ras.yeastar.com)" "$RAS_DEFAULT")"; done
+    UPHOST="$RAS"; UPPORT=5060; REWRITE=true
+  else
+    UPHOST="${MM_PROXY:-$(ask "Onsite proxy address (normally this machine)" "$MYIP")}"
+    UPPORT="${MM_PROXY_PORT:-$(ask "Onsite proxy SIP port" "5060")}"
+    RAS=""; REWRITE=false
+  fi
   PW=""
   while ! [[ "$PW" =~ ^[0-9]{7,32}$ ]]; do
     PW="${MM_PHONE_PW:-$(ask "NEC phone admin password to use (digits only, 7-32)" "")}"
@@ -65,17 +80,18 @@ if [[ ! -f "$FOLDER/config.json" || "${RECONFIGURE:-0}" == "1" ]]; then
   done
   PARK="${MM_PARK:-$(ask "Park slot(s), e.g. 6000 or 6000-6009" "6000")}"
   TOKEN="${MM_TOKEN:-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
-  MYIP="$MYIP" RAS="$RAS" PROV="$PROV" PW="$PW" PARK="$PARK" TOKEN="$TOKEN" OUT="$FOLDER/config.json" "$NODE" -e '
+  MYIP="$MYIP" UPHOST="$UPHOST" UPPORT="$UPPORT" REWRITE="$REWRITE" PROV="$PROV" LINKPATH="$LINKPATH" PW="$PW" PARK="$PARK" TOKEN="$TOKEN" OUT="$FOLDER/config.json" "$NODE" -e '
     const e = process.env;
     const c = {
       listenIp: "0.0.0.0", listenPort: 5080, advertiseIp: e.MYIP,
-      upstreamHost: e.RAS, upstreamPort: 5060,
-      domainRewrite: { enabled: true, upstreamDomain: e.RAS },
+      upstreamHost: e.UPHOST, upstreamPort: +e.UPPORT,
+      domainRewrite: e.REWRITE === "true" ? { enabled: true, upstreamDomain: e.UPHOST } : { enabled: false },
       park: { enabled: true, slots: e.PARK.split(/[ ,]+/).filter(Boolean) },
       credentials: {},
       reboot: { enabled: true, username: "ADMIN", password: [e.PW, "6633222"] },
       admin: { port: 8090, token: e.TOKEN },
-      provision: { upstreamBase: e.PROV.replace(/\/+$/, ""), port: 8091, dst: "AU" },
+      provision: Object.assign({ upstreamBase: e.PROV.replace(/\/+$/, ""), port: 8091, dst: "AU", linkPath: e.LINKPATH },
+                               e.REWRITE === "true" ? {} : { sipServer: "", insecureTls: true }),
       stateFile: "state.json", logDir: "logs", logFullMessages: true };
     require("fs").writeFileSync(e.OUT, JSON.stringify(c, null, 2) + "\n", { mode: 0o600 });'
   chmod 600 "$FOLDER/config.json"
@@ -122,7 +138,8 @@ if systemctl is-active --quiet "$SERVICE"; then
       const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
       const p = c.provision.upstreamBase;
       console.log("");
-      console.log("  DHCP option 66 for the NEC phones:  http://" + c.advertiseIp + ":" + c.provision.port + "/<the path of the Yeastar provisioning link, e.g. /ap/AbCd>");
+      console.log("  Mode:                               " + (c.domainRewrite.enabled === false ? "Yeastar onsite proxy at " + c.upstreamHost + ":" + c.upstreamPort : "remote via " + c.upstreamHost));
+      console.log("  DHCP option 66 for the NEC phones:  http://" + c.advertiseIp + ":" + c.provision.port + (c.provision.linkPath || "/<path of the Yeastar provisioning link>"));
       console.log("  Admin page:                         http://" + c.advertiseIp + ":" + c.admin.port + "/?token=" + c.admin.token);
       console.log("");' "$FOLDER/config.json"
   fi

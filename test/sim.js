@@ -247,6 +247,17 @@ async function run() {
     await up.wait(m => m.method === 'BYE' && sip.get(m, 'call-id') === 'call1@nec');
   });
 
+  await test('ONSITE PROXY on the same machine: only the port tells the middleman (5080) and the proxy (5060) apart', async () => {
+    const m2 = new Middleman({ listenIp: MM_IP, listenPort: 0, advertiseIp: MM_IP, upstreamHost: MM_IP, upstreamPort: 5060,
+      domainRewrite: { enabled: false }, stateFile: path.join(tmp, 'state-proxy.json') }, log);
+    assert.strictEqual(m2.sameHostAsUpstream, true);
+    assert.strictEqual(m2.isUs(MM_IP, 5080), true, 'middleman port');
+    assert.strictEqual(m2.isUs(MM_IP, 5060), false, 'proxy port');
+    assert.strictEqual(m2.isUs(MM_IP, undefined), false, 'no port = 5060 = the proxy');
+    assert.strictEqual(m2.dr, null, 'no domain rewrite in proxy mode');
+    assert.strictEqual(mm.isUs(MM_IP, undefined), true, 'normal (remote) mode unchanged');
+  });
+
   // ---------- PARK (flow taken from the DT900 capture) ----------
   await test('PARK: hold + call to 6000 becomes a Yealink-style REFER; both calls end cleanly on the phone', async () => {
     const sdp = (dir) => `v=0\r\nc=IN IP4 ${PHONE_IP}\r\nm=audio 30000 RTP/AVP 96 97 9 0 8 18 101\r\na=${dir}\r\n`;
