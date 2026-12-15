@@ -1,0 +1,35 @@
+{
+  "listenIp": "0.0.0.0",
+  "listenPort": 5080,
+  "advertiseIp": "192.168.1.20",
+
+  "upstreamHost": "yourpbx.ras.yeastar.com",
+  "upstreamPort": 5060,
+
+  "domainRewrite": {
+    "enabled": true,
+    "_note": "automatic per phone - only used for phones whose SIP server/domain is the middleman's IP",
+    "upstreamDomain": "yourpbx.ras.yeastar.com"
+  },
+
+  "park": { "enabled": true, "slots": ["6000"] },
+
+  "credentials": { "1000": "PUT-SIP-PASSWORD-HERE" },
+
+  "reboot": { "enabled": true, "username": "ADMIN", "password": "PUT-PHONE-ADMIN-PASSWORD-HERE" },
+
+  "keys": { "enabled": true, "auto": false,
+            "entries": [ { "button": 3, "name": "Park", "number": "6000" } ] },
+
+  "admin": { "port": 8090, "token": "PICK-A-WORD" },
+
+  "provision": {
+    "upstreamBase": "https://yourpbx.cloudpbx.yeastar.com:8088",
+    "port": 8091,
+    "dst": "AU"
+  },
+
+  "stateFile": "state.json",
+  "logDir": "logs",
+  "logFullMessages": true
+}

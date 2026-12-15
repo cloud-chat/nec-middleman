@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+                                <html lang="en">
+                                <head>
+                                <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <meta http-equiv="X-UA-Compatible" content="ie=edge">
+ <title>Web Programming</title>
+<link rel="stylesheet" href="/webcgi/bootstrap.min.css" >
+<link rel="stylesheet" href="/webcgi/font-awesome.min.css" >
+ <style>.nav-tabs{border-bottom:1px solid rgb(0, 39, 155);}
+        .nav-tabs .nav-link.active{border-color: rgb(0, 39, 155);border-bottom-style:hidden;}tr.noBorder td {border: 0;}
+ .tab-pane1{border-style: solid;border-color: rgb(0, 39, 155);border-width:3px;border-top-style: none}
+ .table{ border-top-style: hidden}</style>
+ <script src="/webcgi/jquery.js"></script>
+<script src="/webcgi/script_web.js"></script>
+<script src="/webcgi/popper.js"></script>
+<script src="/webcgi/bootstrap.min.js"></script>
+<script src="/webcgi/loginPage.js"></script>
+<script>
+        $(function(){
+            $('._dropdown').click(function(){
+var str=$(this).text()
+                $('#dropdownMenuButton').html(str);
+            })
+            $('.fa-plus-circle').click(function(){
+$('#browse_btn').click();
+            })
+        })
+  	   </script>
+</head>
+                                <body>
+<nav class="navbar navbar-expand-lg navbar-dark" style="background-color:#000099;height:65px; position:fixed;left:0px;right:0px;top:0px;width:100%;z-index:2000">
+<button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNavAltMarkup" aria-controls="navbarNavAltMarkup" aria-expanded="false" aria-label="Toggle navigation">
+<span class="navbar-toggler-icon"></span>
+</button>
+<div class="collapse navbar-collapse" id="navbarNavAltMarkup" >
+<ul class="navbar-nav ml-auto">
+<li class="nav-item dropdown nav-link active">
+ <a class="nav-link dropdown-toggle" href="#"id="navbarDropdownMenuLink" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" ><img src="/webcgi/globe.gif" alt="Lang" width="20" height="20" > English </a>
+<div class="dropdown-menu" style="align-self: auto;position: absolute;" aria-labelledby="navbarDropdownMenuLink">
+<a class="dropdown-item dropdown-item-nav" id="default" href="#">English (Internal)</a>
+</div>
+</li>
+<li class="nav-item">
+<a class="nav-item nav-link active mt-2" href="#" ><img src="/webcgi/usr.gif" alt="User" width="20" height="20" > ADMIN </a>
+</li>
+<li class="nav-item">
+<a class="nav-item nav-link active mt-2" href="#" >| DT900 </a>
+</li>
+</ul>
+</div>
+</nav>
+<input type="hidden" name="session" id="session" value="c6f6" >
+<button class="btn" type="button hidden" id="modalTrigger"></button>
+<div class="modal" id="logoutModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-sm mt-5 pt-5">
+<div class="modal-content">
+ <div class="modal-header">
+ <h4><img src="/webcgi/warning.gif" alt="Alert" width="20" height="22" class="pb-1">&nbspWarning </h4>
+</div>
+ <div class="modal-body">
+<p class="ml-3 "><div class="mb-2" style="text-align: center;"><b>Sign&nbsp;Out?</b></div>If you do not save configuration, data will be deleted.</p>
+<div class="actionsBtns">
+<button class="btn  btn-default btn-primary mr-5 ml-5" id="confirmLogout" data-dismiss="modal" >OK</button>
+<button class="btn  btn-default mr-2 " style="background-color: #d9dbdd" data-dismiss="modal">Cancel</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+ <div class='container mt-5'>
+ <div class='row'>
+ <div class='col'>
+<div class="mt-5"><span style="font-size:20px;"><b>Contact List</b></span><button type="button" id="savecontact" class="btn btn-outline-primary  float-right mb-1" style="background-color:transparent"><img src="/webcgi/Save.gif" alt="SAVE" height="25" width="25"> <b> Save</b></button><hr style="border-top: 2px solid rgb(112, 145, 245);"></div>
+<div class="float-right"><span data-toggle="tooltip" data-placement="bottom" title="Add List"><button class="btn" id="addContactList" style="background-color:transparent;height:20px"><img src="/webcgi/plus.gif" style="vertical-align:top;" alt="add" width="13" height="13" ></button></span>
+ <span data-toggle="tooltip" data-placement="bottom" title="Delete Personal Directory"><button class="btn " id="delete_btn" style="background-color:transparent;height:20px" data-toggle="modal" data-target="#deleteContactModal"><img src="/webcgi/trash.gif" style="vertical-align:top;" alt="remove" width="13" height="13" ></button></span></div><br><br> 
+<ul class="nav nav-tabs nav-justified " id="myTab" role="tablist">
+                                <li class="nav-item">
+<a class="nav-link active" style="border-style: solid;border-color: rgb(0, 39, 155);border-width:3px;" id="home-tab" data-toggle="tab" href="#home" role="tab" aria-controls="Personal" aria-selected="true"><b>Personal</b></a>
+ </li>
+ </ul>
+<div class="tab-content mb-5" id="myTabContent">
+<div class="tab-pane tab-pane1 fade show active" id="home" role="tabpanel" aria-labelledby="home-tab">
+ <table class="table">
+                                <thead>
+                                  <tr>
+<th></th>
+                                    <th>Name</th>
+<th>Number</th>
+                                    <th>Speed Dial</th>
+ <th>Picture</th>
+                                    <th>Monitor</th>
+<tbody id="appendafter">
+ <tr style="display:none;"><input type="hidden" value="101" class="index"></tr>
+<tr>
+									<td>1</td>
+ <td><input type="tel" class="name" value="Park 03" minlength="0" maxlength="24"></td><td><input type="tel" class="number" onkeypress='return event.charCode >= 48 && event.charCode <= 57 || event.charCode == 42 || event.charCode == 35' value="6000" minlength="0" maxlength="24"></td><td><input type="number" class="speedDial" onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="3" min="0" max="99" data-min2="0" data-max2="99"></td><td><span ><label for="file-input 101">
+<img class="contImage" id="image-upload 101" src="/webcgi/userpic.gif" alt="image" border='3'  height='75' width='75' >
+</label><input type="file" style="display: none;" class="img-input" id="file-input 101" accept="image/jpeg"><button data-toggle="tooltip" data-placement="bottom" title="Delete Image" class="btn removeImage" ><img class="rmvImg" src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></img></button></span></td><td>
+									<div class="dropdown">
+ <button class="btn btn-sm btn-default dropdown-toggle monitor monitortxt" type="button" style="width:50px" id="dropdownMenuButton" data-toggle="dropdown" value="1" aria-haspopup="true" aria-expanded="false">Visual</button> <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                                    <a class="dropdown-item dropdown-item-norm monitor" value="0">None</a>
+<a class="dropdown-item dropdown-item-norm monitor" value="1">Visual</a>
+									<a class="dropdown-item dropdown-item-norm monitor" value="2">Visual and Softring</a>
+ </div>
+									</div>
+									</td>
+ <td><span data-toggle="tooltip" data-placement="bottom" title="Delete Contact"><button class="btn removeContact" data-delid="101"><img src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></button></span></td>
+</tr>
+ <tr style="display:none;"><input type="hidden" value="103" class="index"></tr>
+<tr>
+									<td>2</td>
+ <td><input type="tel" class="name" value="Staff One" minlength="0" maxlength="24"></td><td><input type="tel" class="number" onkeypress='return event.charCode >= 48 && event.charCode <= 57 || event.charCode == 42 || event.charCode == 35' value="7805" minlength="0" maxlength="24"></td><td><input type="number" class="speedDial" onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="4" min="0" max="99" data-min2="0" data-max2="99"></td><td><span ><label for="file-input 103">
+<img class="contImage" id="image-upload 103" src="/webcgi/userpic.gif" alt="image" border='3'  height='75' width='75' >
+</label><input type="file" style="display: none;" class="img-input" id="file-input 103" accept="image/jpeg"><button data-toggle="tooltip" data-placement="bottom" title="Delete Image" class="btn removeImage" ><img class="rmvImg" src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></img></button></span></td><td>
+									<div class="dropdown">
+ <button class="btn btn-sm btn-default dropdown-toggle monitor monitortxt" type="button" style="width:50px" id="dropdownMenuButton" data-toggle="dropdown" value="1" aria-haspopup="true" aria-expanded="false">Visual</button> <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                                    <a class="dropdown-item dropdown-item-norm monitor" value="0">None</a>
+<a class="dropdown-item dropdown-item-norm monitor" value="1">Visual</a>
+									<a class="dropdown-item dropdown-item-norm monitor" value="2">Visual and Softring</a>
+ </div>
+									</div>
+									</td>
+ <td><span data-toggle="tooltip" data-placement="bottom" title="Delete Contact"><button class="btn removeContact" data-delid="103"><img src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></button></span></td>
+</tr>
+ <tr style="display:none;"><input type="hidden" value="104" class="index"></tr>
+<tr>
+									<td>3</td>
+ <td><input type="tel" class="name" value="Staff Two" minlength="0" maxlength="24"></td><td><input type="tel" class="number" onkeypress='return event.charCode >= 48 && event.charCode <= 57 || event.charCode == 42 || event.charCode == 35' value="7804" minlength="0" maxlength="24"></td><td><input type="number" class="speedDial" onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="5" min="0" max="99" data-min2="0" data-max2="99"></td><td><span ><label for="file-input 104">
+<img class="contImage" id="image-upload 104" src="/webcgi/userpic.gif" alt="image" border='3'  height='75' width='75' >
+</label><input type="file" style="display: none;" class="img-input" id="file-input 104" accept="image/jpeg"><button data-toggle="tooltip" data-placement="bottom" title="Delete Image" class="btn removeImage" ><img class="rmvImg" src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></img></button></span></td><td>
+									<div class="dropdown">
+ <button class="btn btn-sm btn-default dropdown-toggle monitor monitortxt" type="button" style="width:50px" id="dropdownMenuButton" data-toggle="dropdown" value="1" aria-haspopup="true" aria-expanded="false">Visual</button> <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                                    <a class="dropdown-item dropdown-item-norm monitor" value="0">None</a>
+<a class="dropdown-item dropdown-item-norm monitor" value="1">Visual</a>
+									<a class="dropdown-item dropdown-item-norm monitor" value="2">Visual and Softring</a>
+ </div>
+									</div>
+									</td>
+ <td><span data-toggle="tooltip" data-placement="bottom" title="Delete Contact"><button class="btn removeContact" data-delid="104"><img src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></button></span></td>
+</tr>
+ <tr style="display:none;"><input type="hidden" value="105" class="index"></tr>
+<tr>
+									<td>4</td>
+ <td><input type="tel" class="name" value="Staff Three" minlength="0" maxlength="24"></td><td><input type="tel" class="number" onkeypress='return event.charCode >= 48 && event.charCode <= 57 || event.charCode == 42 || event.charCode == 35' value="7803" minlength="0" maxlength="24"></td><td><input type="number" class="speedDial" onkeypress='return event.charCode >= 48 && event.charCode <= 57' value="6" min="0" max="99" data-min2="0" data-max2="99"></td><td><span ><label for="file-input 105">
+<img class="contImage" id="image-upload 105" src="/webcgi/userpic.gif" alt="image" border='3'  height='75' width='75' >
+</label><input type="file" style="display: none;" class="img-input" id="file-input 105" accept="image/jpeg"><button data-toggle="tooltip" data-placement="bottom" title="Delete Image" class="btn removeImage" ><img class="rmvImg" src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></img></button></span></td><td>
+									<div class="dropdown">
+ <button class="btn btn-sm btn-default dropdown-toggle monitor monitortxt" type="button" style="width:50px" id="dropdownMenuButton" data-toggle="dropdown" value="1" aria-haspopup="true" aria-expanded="false">Visual</button> <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                                    <a class="dropdown-item dropdown-item-norm monitor" value="0">None</a>
+<a class="dropdown-item dropdown-item-norm monitor" value="1">Visual</a>
+									<a class="dropdown-item dropdown-item-norm monitor" value="2">Visual and Softring</a>
+ </div>
+									</div>
+									</td>
+ <td><span data-toggle="tooltip" data-placement="bottom" title="Delete Contact"><button class="btn removeContact" data-delid="105"><img src="/webcgi/minus.gif" alt="remove" width="15" height="15" ></button></span></td>
+</tr>
+</tbody>
+</table>
+                        </div>
+                        <div class="tab-pane tab-pane1 fade" id="profile" role="tabpanel" aria-labelledby="profile-tab">...</div>
+ <div class="tab-pane tab-pane1 fade" id="contact" role="tabpanel" aria-labelledby="contact-tab">blank</div>
+                    </div>
+            </div>
+ </div>
+ </div>
+ <div class="modal" id="deleteContactModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-sm mt-5 pt-5">
+<div class="modal-content">
+ <div class="modal-header">
+ <h4><img src="/webcgi/warning.gif" alt="Alert" width="20" height="22" class="pb-1">&nbspWarning </h4>
+</div>
+ <div class="modal-body">
+<p class="ml-5 pl-4">&nbspDelete all list?<br></p>
+<div class="actionsBtns">
+<button class="btn  btn-default btn-primary mr-5 ml-5" id="contact-del-all" data-dismiss="modal" >OK</button>
+<button class="btn  btn-default mr-2 " style="background-color: #d9dbdd" data-dismiss="modal">Cancel</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>

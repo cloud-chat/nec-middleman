@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<DT_PHONE_CONFIG_DATA>
+  <DT_LINE_DATA 
+  line.1.extension="1000" 
+  line.1.displayname="NEC Test" 
+  line.1.maxcalls="3" 
+  line.1.primary.address="yourpbx.cloudpbx.yeastar.com" 
+  line.1.primary.port="5060" 
+  line.1.secondary.address="" 
+  line.1.secondary.port="" 
+  line.1.outboundproxy.address="" 
+  line.1.outboundproxy.port="" 
+  line.1.authentication.username="1000" 
+  line.1.authentication.password="SECRET-SIP-PW" 
+  line.1.label="1000" 
+  line.1.srtp.mode="0"/>
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  <DT_SIP_DATA 
+  sip.reg.expiry="600" 
+  sip.transport="0" 
+  sip.mwi.mode="1"/>
+
+  <DT_PHONE_DATA 
+  phone.voicemail.extension="*2" 
+  phone.country="AU" 
+  phone.audio.rfc2833.payload="101" 
+  phone.home.url="" 
+  phone.corp.directory.url="" 
+  />
+
+  <DT_USER_DATA user.lang.value="en"/>
+
+  <DT_PHONE_NETWORK_DATA 
+  network.sntp.address="pool.ntp.org" 
+  network.sntp.address2=""  
+  network.gmt.offset="600"  />
+
+  <DT_PHONE_DST_DATA 
+  dst.start.month="3" 
+  dst.end.month="11" 
+  dst.start.dayofmonth="0" 
+  dst.end.dayofmonth="0" 
+  dst.start.weekday="1" 
+  dst.end.weekday="1" 
+  dst.start.occurence="2" 
+  dst.end.occurence="1" 
+  dst.start.last="0" 
+  dst.end.last="0" 
+  dst.start.change.time="120" 
+  dst.end.change.time="120" 
+  dst.time.adjustment="60" />
+
+</DT_PHONE_CONFIG_DATA>
