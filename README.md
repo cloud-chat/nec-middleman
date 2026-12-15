@@ -1,4 +1,4 @@
-# NEC middleman - v0.10.1 (proxy + park + reboot + provisioning + time zone + Lockdown/Duress keys)
+# NEC middleman - v0.11 (proxy + park + reboot + provisioning + time zone + Lockdown/Duress keys + DND lamp)
 
 ## Install on a school's Ubuntu machine (one line)
 
@@ -258,3 +258,9 @@ The Yeastar's NEC template only offers GMT and CET, so the middleman sets the ph
 (`"provision": { "state": "VIC" }`, asked by the installer): VIC/NSW/ACT/TAS GMT+10 with daylight saving, QLD GMT+10,
 SA GMT+9.5 with daylight saving, NT GMT+9.5, WA GMT+8. Without "state" it uses GMT+10 with Australian daylight saving.
 Leave the Yeastar template's Time Zone on GMT. (Half-hour zones for SA/NT are untested on the DT900.)
+
+## DND on the message lamp (v0.11)
+The Yeastar's DND codes (*93 Do Not Disturb, *91 Available, other *9x presence codes) work on the NEC, but the
+Yeastar never tells the phone. The middleman sees the code being dialled and keeps the message waiting lamp on
+while the phone is in DND (lamp on = voicemail waiting or DND). DND changed in Linkus or the Yeastar web is not
+seen - dial *91 on the phone. Switch off with "dnd": { "enabled": false }; codes: "onCode", "offCodes".

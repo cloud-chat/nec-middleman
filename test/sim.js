@@ -142,6 +142,8 @@ async function run() {
   });
   await new Promise(r => webSrv.listen(0, PHONE_IP, r));
   const blf = new BlfRule(mm); mm.addRule(blf);
+  const { DndRule } = require('../lib/rules/dnd');
+  mm.addRule(new DndRule(mm));
   const reboot = new RebootRule(mm, { username: 'ADMIN', password: 'pw123', webPort: webSrv.address().port });
   mm.addRule(reboot);
   // listenPort 0 = any free port for the test; read back the real one
@@ -308,6 +310,38 @@ async function run() {
     assert.strictEqual(bye.status, 200);
     const nt = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'ldsub@nec' && /terminated/.test(sip.get(m, 'subscription-state')), 1500);
     await phone.send(respond(nt, 200, 'OK'), nt.rinfo.address, nt.rinfo.port);
+  });
+
+  await test('DND: dialling *93 turns the message lamp on (Yeastar voicemail NOTIFYs kept on), *91 puts it back', async () => {
+    const mwi = (cseq, yes) => { const b = `Messages-Waiting: ${yes ? 'yes' : 'no'}\r\nMessage-Account: sip:*2@${DOMAIN}\r\nVoice-Message: ${yes ? 1 : 0}/0 (0/0)\r\n`;
+      return `NOTIFY sip:1000@${DOMAIN}:5060 SIP/2.0\r\nVia: SIP/2.0/UDP ${UP_IP}:${up.port};branch=z9hG4bKmwi${cseq}\r\nMax-Forwards: 69\r\n` +
+      `From: <sip:1000@${DOMAIN}>;tag=ysmwi\r\nTo: <sip:1000@${DOMAIN}>;tag=necmwi\r\nCall-ID: mwi@nec\r\nCSeq: ${cseq} NOTIFY\r\n` +
+      `Contact: <sip:${DOMAIN}:5060>\r\nEvent: message-summary\r\nSubscription-State: active;expires=3600\r\nContent-Type: application/simple-message-summary\r\n` +
+      `Content-Length: ${b.length}\r\n\r\n${b}`; };
+    // the Yeastar's normal voicemail NOTIFY (no messages) passes through untouched
+    await up.send(mwi(1, false), flowAddr.address, flowAddr.port);
+    let n = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'mwi@nec');
+    assert.ok(/Messages-Waiting: no/.test(n.body)); await phone.send(respond(n, 200, 'OK'), n.rinfo.address, n.rinfo.port);
+    await up.wait(m => m.isResponse && sip.get(m, 'call-id') === 'mwi@nec' && sip.get(m, 'cseq') === '1 NOTIFY');
+    // *93: the call still goes to the Yeastar, and the lamp comes on
+    await phone.send(phoneReq('INVITE', `sip:*93@${DOMAIN}:5060`, phone.port, 'dnd93@nec', 1), MM_IP, MM_PORT);
+    await up.wait(m => m.method === 'INVITE' && sip.get(m, 'call-id') === 'dnd93@nec');
+    n = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'mwi@nec');
+    assert.ok(/Messages-Waiting: yes/.test(n.body), 'lamp on'); assert.strictEqual(sip.get(n, 'cseq'), '2 NOTIFY');
+    await phone.send(respond(n, 200, 'OK'), n.rinfo.address, n.rinfo.port);
+    await up.none(m => m.isResponse && sip.get(m, 'call-id') === 'mwi@nec' && sip.get(m, 'cseq') !== '1 NOTIFY', 200);
+    // the Yeastar sends "no messages" again during DND: lamp stays on; CSeq shifted, reply shifted back
+    await up.send(mwi(2, false), flowAddr.address, flowAddr.port);
+    n = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'mwi@nec');
+    assert.ok(/Messages-Waiting: yes/.test(n.body), 'still on during DND'); assert.strictEqual(sip.get(n, 'cseq'), '3 NOTIFY');
+    assert.strictEqual(+sip.get(n, 'content-length'), Buffer.byteLength(n.body, 'latin1'));
+    await phone.send(respond(n, 200, 'OK'), n.rinfo.address, n.rinfo.port);
+    await up.wait(m => m.isResponse && sip.get(m, 'call-id') === 'mwi@nec' && sip.get(m, 'cseq') === '2 NOTIFY');
+    // *91: lamp back to the real voicemail state (none)
+    await phone.send(phoneReq('INVITE', `sip:*91@${DOMAIN}:5060`, phone.port, 'dnd91@nec', 1), MM_IP, MM_PORT);
+    await up.wait(m => m.method === 'INVITE' && sip.get(m, 'call-id') === 'dnd91@nec');
+    n = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'mwi@nec');
+    assert.ok(/Messages-Waiting: no/.test(n.body), 'lamp off'); await phone.send(respond(n, 200, 'OK'), n.rinfo.address, n.rinfo.port);
   });
 
   // ---------- PARK (flow taken from the DT900 capture) ----------
