@@ -1,4 +1,4 @@
-# NEC middleman - v0.11 (proxy + park + reboot + provisioning + time zone + Lockdown/Duress keys + DND lamp)
+# NEC middleman - v0.11.1 (proxy + park + reboot + provisioning + time zone + Lockdown/Duress keys + DND lamp)
 
 ## Install on a school's Ubuntu machine (one line)
 
