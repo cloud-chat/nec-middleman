@@ -1,4 +1,10 @@
-# NEC middleman - v0.11.2 (proxy + park + reboot + provisioning + time zone + Lockdown/Duress keys)
+# NEC middleman - v0.12.0 (proxy + park + reboot + provisioning + time zone + Lockdown/Duress keys)
+
+
+## What's new in v0.12.0
+- **Duress stays on.** Pressing the Duress key sends the alert and the key stays solid red until the duress is
+  cleared: by pressing the Duress key again in the room, or from Reception (CLEAR ALL, or CLEAR ROOM).
+  Needs the school lockdown relay v9.6 or later. The Duress key is button 6 (`"duressButton"` in config.json).
 
 ## Install on a school's Ubuntu machine (one line)
 

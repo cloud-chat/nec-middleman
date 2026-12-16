@@ -89,7 +89,10 @@ async function run() {
     upstreamHost: UP_IP, upstreamPort: up.port, stateFile: path.join(tmp, 'state.json') }, log);
   // fake lockdown relay (records what the middleman asks of it)
   const relayCalls = [];
-  const relaySrv = http.createServer((req, res) => { relayCalls.push(req.url); res.end('OK'); });
+  let relayDuress = false;   // the fake relay's duress state (toggle)
+  const relaySrv = http.createServer((req, res) => { relayCalls.push(req.url);
+    if (req.url.startsWith('/duress')) { relayDuress = !relayDuress; return res.end(relayDuress ? 'Duress sent' : 'Duress cleared'); }
+    res.end('OK'); });
   await new Promise(r => relaySrv.listen(0, '127.0.0.1', r));
   const { LockdownRule } = require('../lib/rules/lockdown');
   const lockdown = new LockdownRule(mm, { relay: `http://127.0.0.1:${relaySrv.address().port}`, pushPort: 0, pushPass: 'pushpw', blinkMs: 300, duressShowMs: 400 });
@@ -271,7 +274,7 @@ async function run() {
   await test('LOCKDOWN: Lockdown/Duress keys answered by the middleman; relay push flashes the key; Duress press goes to the relay', async () => {
     mm.notePhone(PHONE_IP, { mac: '1C7C98000001', name: 'Room 12', ext: '1000' });
     await new Promise(r => setTimeout(r, 200));
-    assert.ok(relayCalls.some(u => u.startsWith('/register?') && u.includes('mac=1C7C98000001') && u.includes('key=5') && u.includes('name=Room+12')), 'registered with relay: ' + relayCalls.join(' '));
+    assert.ok(relayCalls.some(u => u.startsWith('/register?') && u.includes('mac=1C7C98000001') && u.includes('key=5') && u.includes('dkey=6') && u.includes('name=Room+12')), 'registered with relay: ' + relayCalls.join(' '));
     const reg = new URLSearchParams(relayCalls.find(u => u.startsWith('/register?')).split('?')[1]);
     assert.strictEqual(reg.get('ip'), `${MM_IP}:${lockdown.cfg.pushPort}/nec/1C7C98000001`);
     // the phone subscribes to its Lockdown key: answered here, never sent to the Yeastar
@@ -297,13 +300,37 @@ async function run() {
     const nOff = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'ldsub@nec' && /status="open"/.test(m.body), 1500);
     await phone.send(respond(nOff, 200, 'OK'), nOff.rinfo.address, nOff.rinfo.port);
     await new Promise(r => setTimeout(r, 500));
-    // Duress key pressed: declined at once (no call), relay told
-    await phone.send(phoneReq('INVITE', `sip:*8802@${DOMAIN}:5060`, phone.port, 'duress1@nec', 1), MM_IP, MM_PORT);
-    const dec = await phone.wait(m => m.isResponse && sip.get(m, 'call-id') === 'duress1@nec');
-    assert.strictEqual(dec.status, 603);
-    await phone.send(phoneReq('ACK', `sip:*8802@${DOMAIN}:5060`, phone.port, 'duress1@nec', 1), MM_IP, MM_PORT);
-    await up.none(m => sip.get(m, 'call-id') === 'duress1@nec', 300);
-    assert.ok(relayCalls.includes('/duress?mac=1C7C98000001'), 'relay told: ' + relayCalls.join(' '));
+    // the phone watches its Duress key too
+    await phone.send(phoneReq('SUBSCRIBE', `sip:*8802@${DOMAIN}:5060`, phone.port, 'drsub@nec', 1, 'Accept: application/xpidf+xml\r\nEvent: presence\r\nExpires: 3600\r\n'), MM_IP, MM_PORT);
+    await phone.wait(m => m.isResponse && sip.get(m, 'call-id') === 'drsub@nec');
+    const d0 = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'drsub@nec');
+    assert.ok(d0.body.includes('status="open"'), 'duress starts off');
+    await phone.send(respond(d0, 200, 'OK'), d0.rinfo.address, d0.rinfo.port);
+    const press = async (cid) => {
+      await phone.send(phoneReq('INVITE', `sip:*8802@${DOMAIN}:5060`, phone.port, cid, 1), MM_IP, MM_PORT);
+      const dec = await phone.wait(m => m.isResponse && sip.get(m, 'call-id') === cid);
+      assert.strictEqual(dec.status, 603);
+      await phone.send(phoneReq('ACK', `sip:*8802@${DOMAIN}:5060`, phone.port, cid, 1), MM_IP, MM_PORT);
+      await up.none(m => sip.get(m, 'call-id') === cid, 300);
+    };
+    const duressNotify = async (want) => { const n = await phone.wait(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'drsub@nec', 1500);
+      await phone.send(respond(n, 200, 'OK'), n.rinfo.address, n.rinfo.port); assert.strictEqual(/inuse/.test(n.body) ? 'red' : 'off', want); };
+    // 1st press: relay told, key goes red and STAYS red (longer than the old few-second confirmation)
+    await press('duress1@nec');
+    assert.ok(relayCalls.includes('/duress?mac=1C7C98000001&action=toggle'), 'relay told: ' + relayCalls.join(' '));
+    await duressNotify('red');
+    await phone.none(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'drsub@nec', 700);
+    // Reception clears it (CLEAR ALL / CLEAR ROOM): relay pushes the Duress key off
+    await push('<YealinkIPPhoneExecute Beep="no"><ExecuteItem URI="Led:LINE6_RED=off"/></YealinkIPPhoneExecute>', 'admin:pushpw');
+    await duressNotify('off');
+    relayDuress = false;
+    // pressed again from the room: on, then a second press clears it from the room
+    await press('duress2@nec'); await duressNotify('red');
+    await press('duress3@nec'); await duressNotify('off');
+    // a relay "on" push for the Duress key (e.g. after the phone rebooted) turns it red, and the Lockdown key is untouched
+    await push('<YealinkIPPhoneExecute Beep="no"><ExecuteItem URI="Led:LINE6_RED=on"/></YealinkIPPhoneExecute>', 'admin:pushpw');
+    await duressNotify('red');
+    await phone.none(m => m.method === 'NOTIFY' && sip.get(m, 'call-id') === 'ldsub@nec', 300);
     // unsubscribe
     await phone.send(phoneReq('SUBSCRIBE', `sip:*8801@${DOMAIN}:5060`, phone.port, 'ldsub@nec', 2, 'Event: presence\r\nExpires: 0\r\n').replace(/^(To: <[^>]+>)/m, `$1;tag=${/tag=([^;>\s]+)/.exec(sip.get(ok, 'to'))[1]}`), MM_IP, MM_PORT);
     const bye = await phone.wait(m => m.isResponse && sip.get(m, 'call-id') === 'ldsub@nec' && sip.get(m, 'cseq') === '2 SUBSCRIBE');
